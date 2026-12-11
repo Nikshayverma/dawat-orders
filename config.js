@@ -1,9 +1,8 @@
-// Paste your Firebase web config here (Firebase console > Project settings > Your apps > Web app > Config).
-window.DAWAT_FIREBASE = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE.firebaseapp.com",
-  projectId: "PASTE",
-  storageBucket: "PASTE.appspot.com",
-  messagingSenderId: "PASTE",
-  appId: "PASTE"
+const firebaseConfig = {
+  apiKey: "AIzaSyD4GPNEIic-wXDYPeqlH6ChqST-CwvKQh0",
+  authDomain: "dawat-orders.firebaseapp.com",
+  projectId: "dawat-orders",
+  storageBucket: "dawat-orders.firebasestorage.app",
+  messagingSenderId: "384226139109",
+  appId: "1:384226139109:web:9d57d6e171f52f7f052d0c"
 };
