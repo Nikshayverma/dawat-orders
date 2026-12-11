@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dawat orders</title>
+<style>
+/* VOICE: working tool for a busy service, loud where it matters, quiet otherwise
+   IDEA: the kitchen order ticket (KOT) slip from a thermal printer
+   PICTURE: the live tickets themselves, amber when new, green when ready
+   COLOUR and TYPE: white counter, charcoal ink, saffron for new, leaf green for ready; Archivo + Plex Mono for ticket numbers
+   LAYOUT: top bar with who is signed in; each screen opens straight into its work */
+:root{color-scheme:light dark;--bg:light-dark(#f4f3f0,#121314);--card:light-dark(#fff,#1d1f21);--ink:light-dark(#1b1b1b,#eeeeec);--mute:light-dark(#686660,#a3a19b);--line:light-dark(#dedbd4,#34363a);--new:#f29f05;--newbg:light-dark(#fff4dc,#3a2c0c);--ok:#1f9d55;--okbg:light-dark(#dff5e7,#0f3320);--bad:#d6402b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1}button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--new);outline-offset:2px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}.okb{background:var(--ok);color:#fff;border-color:var(--ok)}
+input,select,textarea{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px;width:100%}
+.mono{font-family:"IBM Plex Mono",monospace}.mute{color:var(--mute)}.small{font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px max(4vw,14px);background:var(--ink);color:var(--bg)}
+.top h1{font-size:22px;font-weight:800;margin-inline-end:auto}.top button{background:transparent;color:inherit;border-color:#ffffff44}
+.role{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--new);color:#1b1b1b;font-weight:700}
+main{padding:18px max(4vw,14px) 60px;max-width:1400px;margin:0 auto}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;display:none;z-index:9}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.empty{padding:30px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:14px}
+</style>
+<header class="top"><h1>Dawat orders</h1><span id="net" hidden class="role" style="background:var(--bad);color:#fff">Offline, reconnecting…</span><span id="who"></span></header>
+<main id="app"><p class="empty" id="boot">Connecting…</p></main>
+<div id="toast" role="status"></div>
+
+<style>
+.login{max-width:560px;margin:20px auto}.login h2{font-size:32px;margin-bottom:6px}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:16px 0}
+.people button{min-height:64px;text-align:start;display:grid}.people small{font-weight:400;color:var(--mute)}
+.pin{display:flex;gap:10px;margin-top:10px}
+</style>
+
+<style>
+.wt{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}
+.tno{display:flex;gap:12px;align-items:center;margin-bottom:12px}.tno input{font-size:28px;font-weight:800;width:120px;text-align:center}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0}.chips button{flex:none;min-height:38px;border-radius:99px}
+.chips button[aria-pressed=true]{background:var(--new);border-color:var(--new);color:#1b1b1b}
+.items{display:grid;gap:6px;max-height:60vh;overflow:auto}
+.it{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.it div{flex:1}.it .q{font-weight:800;width:28px;text-align:center}.it button{width:44px;padding:0}
+.cart h3{font-size:20px;margin-bottom:8px}.cl{display:grid;gap:4px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.cl .r{display:flex;gap:8px;align-items:center}.cl .r b{flex:1}.cl input{min-height:38px;font-size:15px}
+.send{width:100%;min-height:56px;font-size:18px;margin-top:10px}
+.mine{margin-top:22px}.mine h3{font-size:20px;margin-bottom:10px}
+.banner{background:var(--ok);color:#fff;padding:12px 16px;border-radius:12px;font-weight:700;margin-bottom:14px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.75}}
+@media(max-width:800px){.wt{grid-template-columns:1fr}.items{max-height:none}}
+</style>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;align-items:start}
+.kot{background:var(--card);border:1px solid var(--line);border-top:8px solid var(--new);border-radius:6px 6px 14px 14px;padding:12px 14px;display:grid;gap:8px;box-shadow:0 2px 0 var(--line)}
+.kot.ready{border-top-color:var(--ok);background:var(--okbg)}.kot.picked{border-top-color:var(--line);opacity:.65}
+.kot header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.kot header b{font-size:26px;font-weight:800}.kot ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.kot li{display:flex;gap:10px;font-size:17px}.kot li .n{font-weight:800;min-width:30px}.kot li em{display:block;font-size:14px;color:var(--bad);font-style:normal;font-weight:600}
+.note{background:var(--newbg);padding:6px 10px;border-radius:8px;font-size:14px;font-weight:600}
+.age{font-size:13px;color:var(--mute)}.late{color:var(--bad);font-weight:700}
+.club{display:grid;gap:6px}.club div{display:flex;gap:14px;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:18px}
+.club .n{font-weight:800;font-size:24px;min-width:44px}.club small{display:block;color:var(--mute);font-size:14px}
+.rstrip{margin-top:26px}.rstrip h3{font-size:18px;margin-bottom:10px}
+</style>
+
+<style>
+.bills{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:start}
+.bill table{width:100%;border-collapse:collapse;font-size:15px}.bill td,.bill th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:start}
+.bill .num{text-align:end;white-space:nowrap}.bill h3{font-size:26px;display:flex;justify-content:space-between}
+.kl{font-size:13px;color:var(--mute);margin:6px 0}
+.log{width:100%;border-collapse:collapse;background:var(--card)}.log td,.log th{padding:8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.form label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.list{display:grid;gap:6px;margin-top:14px}.list div{display:flex;gap:10px;align-items:center;padding:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.list div span{flex:1}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago=t=>{const m=Math.floor((Date.now()-t)/60000);return m<1?'just now':m+' min ago'};
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+let token=store.get('dawat-tok'),me=null,day='',mpinSet=false,loaded=false;
+let menu=[],staff=[],kots=[];
+let cart=[],cat='All',q='',kview='kot',mview='tables',pickId=null,clearArm=false;
+let seenNew=new Set(),seenReady=new Set(),primed=false;
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
+const fail=e=>toast(e?.message||'Could not save');
+function beep(f){try{const a=beep.c||(beep.c=new AudioContext()),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.2,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.4);o.start();o.stop(a.currentTime+.4)}catch(e){}}
+const ROLE={waiter:'Waiter',kitchen:'Kitchen',manager:'Manager'};
+const H=async p=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('dawat:'+p));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+// business day runs till 5 am so late-night tables stay on the same day
+const bday=()=>{const d=new Date(Date.now()-5*3600e3);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)||uid();
+const str=(v,n=200)=>String(v??'').trim().slice(0,n);
+const pinOk=p=>/^\d{4,6}$/.test(p);
+let FS=null,mpinHash=null;
+const err=m=>{throw new Error(m)};
+const need=r=>{if(!me||!r.includes(me.role))err('Not allowed for your ID')};
+async function inBatches(refs,fn){for(let i=0;i<refs.length;i+=400){const b=FS.batch();for(const x of refs.slice(i,i+400))fn(b,x);await b.commit()}}
+async function api(p,b={}){if(!FS)err('Not connected yet, wait a moment');const C=n=>FS.collection(n);
+  switch(p){
+  case 'setup':if(mpinHash)err('Manager PIN already set');if(!pinOk(b.pin))err('PIN must be 4 to 6 digits');
+    mpinHash=await H(b.pin);await C('settings').doc('manager').set({pinHash:mpinHash});return{token:'manager'};
+  case 'login':{const h=await H(b.pin);if(b.id==='manager'){if(!mpinHash||h!==mpinHash)err('Wrong PIN');return{token:'manager'}}
+    const s=staff.find(s=>s.id===b.id);if(!s||s.pinHash!==h)err('Wrong PIN');return{token:s.id}}
+  case 'logout':return{};
+  case 'kot':{need(['waiter','manager']);const table=str(b.table,10);
+    const items=(b.items||[]).map(i=>({name:str(i.name,80),qty:Math.max(1,Math.min(999,parseInt(i.qty)||1)),note:str(i.note,120)})).filter(i=>i.name);
+    if(!table)err('Table number missing');if(!items.length)err('No items');const d=bday();
+    const no=await FS.runTransaction(async t=>{const ref=C('counters').doc(d),s=await t.get(ref),n=(s.exists?s.data().n:0)+1;t.set(ref,{n});return n});
+    const k={id:uid(),day:d,no,table,waiterId:me.id,waiterName:me.name,items,note:str(b.note),status:'new',billed:false,at:Date.now()};
+    await C('kots').doc(k.id).set(k);return k}
+  case 'status':{const k=kots.find(x=>x.id===b.id);if(!k)err('Order not found');const ref=C('kots').doc(k.id);
+    if(b.status==='picked'){if(!me||(me.id!==k.waiterId&&me.role!=='manager'))err('Not allowed');await ref.update({status:'picked',pickedAt:Date.now()})}
+    else{need(['kitchen','manager']);await ref.update(b.status==='ready'?{status:'ready',readyAt:Date.now()}:{status:'new'})}return{}}
+  case 'bill':need(['manager']);await inBatches(today().filter(k=>k.table===b.table&&!k.billed),(x,k)=>x.update(C('kots').doc(k.id),{billed:true,billedAt:Date.now()}));return{};
+  case 'staffAdd':{need(['manager']);const name=str(b.name,40);if(!name)err('Name missing');if(!ROLE[b.role])err('Bad role');if(!pinOk(b.pin))err('PIN must be 4 to 6 digits');
+    const id=uid();await C('staff').doc(id).set({id,name,role:b.role,pinHash:await H(b.pin)});return{}}
+  case 'staffDel':need(['manager']);await C('staff').doc(b.id).delete();return{};
+  case 'menuAdd':{need(['manager']);const rows=(b.items||[]).slice(0,2000).map(i=>({name:str(i.name,80),category:str(i.category,40),price:str(i.price,12).replace(/[^\d.]/g,'')})).filter(i=>i.name).map(i=>({id:slug(i.name),...i}));
+    await inBatches(rows,(x,r)=>x.set(C('menu').doc(r.id),r));return{saved:rows.length}}
+  case 'menuDel':need(['manager']);await C('menu').doc(b.id).delete();return{};
+  case 'menuClear':need(['manager']);await inBatches(menu.slice(),(x,m)=>x.delete(C('menu').doc(m.id)));return{};
+  case 'mpin':need(['manager']);if(!pinOk(b.pin))err('PIN must be 4 to 6 digits');await C('settings').doc('manager').set({pinHash:await H(b.pin)});return{};
+  }err('Unknown action')}
+
+function club(items){const m=new Map();for(const i of items){const k=i.name+'|'+(i.note||'');const o=m.get(k)||{name:i.name,note:i.note||'',qty:0};o.qty+=Number(i.qty)||0;m.set(k,o)}return[...m.values()]}
+const lines=items=>club(items).map(i=>`<li><span class="n">${esc(i.qty)}</span><span>${esc(i.name)}${i.note?`<em>${esc(i.note)}</em>`:''}</span></li>`).join('');
+const today=()=>kots.filter(k=>k.day===day).sort((a,b)=>a.at-b.at);
+
+function header(){const w=$('#who');if(!me){w.innerHTML='';return}
+  w.innerHTML=`<span class="role">${esc(ROLE[me.role])}</span> <b>${esc(me.name)}</b> <button data-act="logout">Switch user</button>`}
+function render(){header();if(!loaded)return;
+  if(!me){render.shell=null;return loginView()}
+  if(render.shell!==me.id+me.role){render.shell=me.id+me.role;({waiter:wShell,kitchen:kShell,manager:mShell})[me.role]()}else update()}
+function update(){if(!me)return;({waiter:wUpdate,kitchen:kUpdate,manager:mUpdate})[me.role]()}
+
+function loginView(){if(document.getElementById('pinf')||document.getElementById('ownf'))return;
+  const by=r=>staff.filter(s=>s.role===r).map(s=>`<button data-act="pick" data-id="${esc(s.id)}">${esc(s.name)}<small>${esc(ROLE[s.role])}</small></button>`).join('');
+  $('#app').innerHTML=`<section class="login panel"><h2>Who's working?</h2><p class="mute">Tap your name and enter your PIN.</p>
+  ${staff.length?`<div class="people">${by('waiter')}${by('kitchen')}${by('manager')}</div>`:`<p class="empty">No staff IDs yet. Tap Enter as manager to create them.</p>`}
+  <div id="pinbox"></div><p><button data-act="owner">Enter as manager</button></p></section>`}
+function pinBox(){const s=staff.find(s=>s.id===pickId);if(!s)return;
+  $('#pinbox').innerHTML=`<form class="pin" id="pinf"><input id="pin" type="password" inputmode="numeric" placeholder="PIN for ${esc(s.name)}" autocomplete="off"><button class="pri">Enter</button></form>`;$('#pin').focus()}
+function ownerBox(){$('#pinbox').innerHTML=mpinSet?`<form class="pin" id="ownf"><input id="opin" type="password" inputmode="numeric" placeholder="Manager PIN" autocomplete="off"><button class="pri">Enter</button></form>`
+  :`<p class="small mute">First time: set a manager PIN (4 to 6 digits).</p><form class="pin" id="ownf"><input id="opin" type="password" inputmode="numeric" placeholder="New manager PIN" autocomplete="off"><button class="pri">Set PIN and enter</button></form>`;$('#opin').focus()}
+
+// ---------- WAITER ----------
+function wShell(){cart=[];$('#app').innerHTML=`<div id="wban"></div><section class="wt"><div>
+  <div class="tno"><label for="tno"><b>Table no.</b></label><input id="tno" inputmode="numeric" autocomplete="off"></div>
+  <input id="srch" placeholder="Search items" autocomplete="off"><div class="chips" id="chips"></div><div class="items" id="items"></div>
+  <form id="cust" class="pin"><input id="custn" placeholder="Item not on the menu? Type it" autocomplete="off"><button>Add</button></form></div>
+  <aside class="panel cart"><h3>This KOT</h3><div id="cart"></div><input id="knote" placeholder="Note for the whole KOT (optional)" style="margin-top:10px">
+  <button class="pri send" data-act="send">Send to kitchen</button></aside></section>
+  <section class="mine"><h3>My orders today</h3><div class="grid" id="mine"></div></section>`;cartView()}
+function wUpdate(){
+  const cats=['All',...new Set(menu.map(m=>m.category||'Other'))];
+  $('#chips').innerHTML=cats.map(c=>`<button data-act="cat" data-c="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}</button>`).join('');
+  const list=menu.filter(m=>(cat==='All'||(m.category||'Other')===cat)&&(!q||m.name.toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
+  $('#items').innerHTML=list.length?list.map(m=>{const c=cart.filter(i=>i.name===m.name).reduce((s,i)=>s+i.qty,0);
+    return`<div class="it"><div><b>${esc(m.name)}</b><div class="small mute">${esc(m.category||'')}</div></div><button data-act="minus" data-n="${esc(m.name)}" aria-label="Less">−</button><span class="q">${c||''}</span><button class="pri" data-act="plus" data-n="${esc(m.name)}" aria-label="More">+</button></div>`}).join(''):`<p class="empty">${menu.length?'No match':'Menu is empty. The manager uploads it as a CSV.'}</p>`;
+  const mine=today().filter(k=>k.waiterId===me.id&&k.status!=='picked').reverse();
+  const rd=mine.filter(k=>k.status==='ready');
+  $('#wban').innerHTML=rd.length?`<div class="banner">Ready to pick up: ${rd.map(k=>'Table '+esc(k.table)+' (KOT '+esc(k.no)+')').join(', ')}</div>`:'';
+  for(const k of rd)if(!seenReady.has(k.id)){seenReady.add(k.id);if(primed)beep(880)}
+  $('#mine').innerHTML=mine.length?mine.map(k=>kotCard(k,k.status==='ready'?`<button class="okb" data-act="picked" data-id="${esc(k.id)}">Picked up</button>`:'')).join(''):`<p class="empty">Nothing waiting. Sent orders show here and turn green when ready.</p>`;
+  primed=true}
+function cartView(){$('#cart').innerHTML=cart.length?cart.map((i,x)=>`<div class="cl"><div class="r"><b>${esc(i.name)}</b><button data-act="cminus" data-x="${x}">−</button><span class="mono">${i.qty}</span><button data-act="cplus" data-x="${x}">+</button></div>
+  <input data-note="${x}" value="${esc(i.note)}" placeholder="Customisation, e.g. less spicy"></div>`).join(''):`<p class="mute">Tap + on items to add them.</p>`;wUpdate()}
+async function sendKot(){const t=$('#tno').value.trim();if(!t){toast('Enter the table number');$('#tno').focus();return}
+  const items=cart.filter(i=>i.qty>0).map(i=>({name:i.name,qty:i.qty,note:i.note.trim()}));if(!items.length){toast('Add at least one item');return}
+  try{const k=await api('kot',{table:t,items,note:$('#knote').value.trim()});cart=[];$('#knote').value='';$('#tno').value='';cartView();toast('KOT '+k.no+' sent for table '+t)}catch(e){fail(e)}}
+
+// ---------- KITCHEN ----------
+function kShell(){$('#app').innerHTML=`<div class="tabs">${[['kot','KOT-wise'],['table','Table-wise'],['club','Clubbed totals']].map(([v,l])=>`<button data-act="kv" data-v="${v}" aria-pressed="${kview===v}">${l}</button>`).join('')}</div><div id="kbody"></div>
+  <section class="rstrip"><h3>Ready, waiting for pickup</h3><div class="grid" id="kready"></div></section>`;kUpdate()}
+function kotCard(k,btn){const m=Math.floor((Date.now()-k.at)/60000);
+  return`<article class="kot ${esc(k.status)}"><header><b>Table ${esc(k.table)}</b><span class="mono">KOT ${esc(k.no)}</span></header>
+  <div class="age">${esc(k.waiterName)} · ${clock(k.at)} · <span class="${k.status==='new'&&m>=15?'late':''}">${ago(k.at)}</span></div><ul>${lines(k.items)}</ul>${k.note?`<div class="note">${esc(k.note)}</div>`:''}${btn||''}</article>`}
+function kUpdate(){const all=today(),nw=all.filter(k=>k.status==='new'),rd=all.filter(k=>k.status==='ready');
+  for(const k of nw)if(!seenNew.has(k.id)){seenNew.add(k.id);if(primed)beep(660)}primed=true;
+  const rb=k=>`<button class="okb" data-act="ready" data-id="${esc(k.id)}">Ready</button>`;let h='';
+  if(!nw.length)h=`<p class="empty">No pending orders.</p>`;
+  else if(kview==='kot')h=`<div class="grid">${nw.map(k=>kotCard(k,rb(k))).join('')}</div>`;
+  else if(kview==='table'){const g=new Map();for(const k of nw)(g.get(k.table)||g.set(k.table,[]).get(k.table)).push(k);
+    h=`<div class="grid">${[...g].map(([t,ks])=>`<article class="kot"><header><b>Table ${esc(t)}</b><span class="mono">${ks.length} KOT</span></header>
+    <div class="age">${esc([...new Set(ks.map(k=>k.waiterName))].join(', '))} · oldest ${ago(ks[0].at)}</div><ul>${lines(ks.flatMap(k=>k.items))}</ul>
+    ${ks.filter(k=>k.note).map(k=>`<div class="note">KOT ${esc(k.no)}: ${esc(k.note)}</div>`).join('')}
+    <div class="tabs">${ks.map(k=>`<button class="okb" data-act="ready" data-id="${esc(k.id)}">KOT ${esc(k.no)} ready</button>`).join('')}</div></article>`).join('')}</div>`}
+  else{const m=new Map();for(const k of nw)for(const i of k.items){const o=m.get(i.name)||{q:0,d:[]};o.q+=Number(i.qty)||0;o.d.push('T'+k.table+' ×'+i.qty+(i.note?' ('+i.note+')':''));m.set(i.name,o)}
+    h=`<div class="club">${[...m].sort((a,b)=>b[1].q-a[1].q).map(([n,o])=>`<div><span class="n">${o.q}</span><span><b>${esc(n)}</b><small>${esc(o.d.join(' · '))}</small></span></div>`).join('')}</div>`}
+  $('#kbody').innerHTML=h;
+  $('#kready').innerHTML=rd.length?rd.map(k=>kotCard(k,`<button data-act="unready" data-id="${esc(k.id)}">Undo ready</button>`)).join(''):`<p class="mute">None</p>`}
+
+// ---------- MANAGER ----------
+function mShell(){$('#app').innerHTML=`<div class="tabs">${[['tables','Open tables'],['log','Today\'s KOTs'],['staff','Staff IDs'],['menu','Menu']].map(([v,l])=>`<button data-act="mv" data-v="${v}" aria-pressed="${mview===v}">${l}</button>`).join('')}</div><div id="mstatic"></div><div id="mbody"></div>`;
+  const s=$('#mstatic');
+  if(mview==='staff')s.innerHTML=`<form class="panel form" id="staffF"><label>Name<input id="sn" required></label><label>Role<select id="sr"><option value="waiter">Waiter</option><option value="kitchen">Kitchen</option><option value="manager">Manager</option></select></label><label>PIN (4 to 6 digits)<input id="sp" inputmode="numeric" maxlength="6" required></label><button class="pri">Create ID</button></form>
+   <form class="panel form" id="mpinF" style="margin-top:12px"><label>Change the "Enter as manager" PIN<input id="mp" type="password" inputmode="numeric" maxlength="6" required></label><button>Save PIN</button></form>`;
+  else if(mview==='menu')s.innerHTML=`<div class="panel"><h3>Upload menu CSV</h3><p class="small mute">Columns: <b>name, category, price</b> (category and price optional). A header row is fine. Uploading adds new items and updates ones with the same name.</p>
+   <input type="file" id="csv" accept=".csv,text/csv"><form class="form" id="itemF" style="margin-top:12px"><label>Item<input id="in" required></label><label>Category<input id="ic"></label><label>Price<input id="ip" inputmode="decimal"></label><button>Add item</button></form></div>`;
+  else s.innerHTML='';mUpdate()}
+function mUpdate(){const b=$('#mbody'),all=today(),price=n=>Number(menu.find(m=>m.name===n)?.price)||0;
+  if(mview==='tables'){const open=all.filter(k=>!k.billed),g=new Map();for(const k of open)(g.get(k.table)||g.set(k.table,[]).get(k.table)).push(k);
+    b.innerHTML=g.size?`<div class="bills">${[...g].map(([t,ks])=>{const it=club(ks.flatMap(k=>k.items));let tot=0;
+      const rows=it.map(i=>{const p=price(i.name),a=p*i.qty;tot+=a;return`<tr><td>${esc(i.name)}${i.note?`<div class="small" style="color:var(--bad)">${esc(i.note)}</div>`:''}</td><td class="num"><b>${i.qty}</b></td><td class="num">${p?'₹'+a.toLocaleString('en-IN'):''}</td></tr>`}).join('');
+      return`<article class="panel bill"><h3><span>Table ${esc(t)}</span>${tot?`<span class="mono">₹${tot.toLocaleString('en-IN')}</span>`:''}</h3>
+      <div class="kl">Waiter: ${esc([...new Set(ks.map(k=>k.waiterName))].join(', '))}</div>
+      <table><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="kl">${ks.map(k=>`KOT ${esc(k.no)} · ${clock(k.at)} · ${esc(k.status==='new'?'cooking':k.status)}`).join('<br>')}</div>
+      <button class="pri" data-act="billed" data-t="${esc(t)}" style="width:100%">Punched in POS, close table</button></article>`}).join('')}</div>`:`<p class="empty">No open tables.</p>`;
+    const done=[...new Set(all.filter(k=>k.billed).map(k=>k.table))];if(done.length)b.innerHTML+=`<p class="mute small" style="margin-top:16px">Closed today: tables ${esc(done.join(', '))}</p>`}
+  else if(mview==='log')b.innerHTML=all.length?`<div class="scroll"><table class="log stack"><thead><tr><th>KOT</th><th>Time</th><th>Table</th><th>Waiter</th><th>Items</th><th>Status</th></tr></thead><tbody>${all.slice().reverse().map(k=>`<tr><td class="mono">${esc(k.no)}</td><td>${clock(k.at)}</td><td>${esc(k.table)}</td><td>${esc(k.waiterName)}</td><td>${club(k.items).map(i=>esc(i.qty+' × '+i.name+(i.note?' ('+i.note+')':''))).join('<br>')}${k.note?`<br><i>${esc(k.note)}</i>`:''}</td><td>${esc(k.status)}${k.billed?', billed':''}</td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No KOTs yet today.</p>`;
+  else if(mview==='staff')b.innerHTML=`<div class="list">${staff.slice().sort((a,c)=>a.role.localeCompare(c.role)).map(s=>`<div><span><b>${esc(s.name)}</b> <span class="mute">${esc(ROLE[s.role])}</span></span><button data-act="delstaff" data-id="${esc(s.id)}">Remove</button></div>`).join('')||'<p class="mute">No IDs yet.</p>'}</div>`;
+  else b.innerHTML=`<div class="list">${menu.slice().sort((a,c)=>(a.category||'').localeCompare(c.category||'')||a.name.localeCompare(c.name)).map(m=>`<div><span><b>${esc(m.name)}</b> <span class="mute">${esc(m.category||'')}</span></span><span class="mono">${m.price?'₹'+esc(m.price):''}</span><button data-act="delitem" data-id="${esc(m.id)}">Remove</button></div>`).join('')||'<p class="mute">Menu is empty.</p>'}</div>
+   ${menu.length?`<p><button data-act="clearmenu">${clearArm?'Tap again to delete all '+menu.length+' items':'Clear whole menu'}</button></p>`:''}`}
+function parseCSV(t){const rows=[];let r=[],f='',qd=false;for(let i=0;i<t.length;i++){const c=t[i];
+  if(qd){if(c==='"'&&t[i+1]==='"'){f+='"';i++}else if(c==='"')qd=false;else f+=c}
+  else if(c==='"')qd=true;else if(c===','){r.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;r.push(f);rows.push(r);r=[];f=''}else f+=c}
+  if(f||r.length){r.push(f);rows.push(r)}return rows.map(r=>r.map(x=>x.replace(/^﻿/,'').trim())).filter(r=>r.some(Boolean))}
+async function importCSV(file){let rows=parseCSV(await file.text());if(!rows.length)return toast('That file is empty');
+  let ni=0,ci=1,pi=2;const h=rows[0].map(x=>x.toLowerCase());
+  if(h.some(x=>/name|item/.test(x))){ni=h.findIndex(x=>/name|item/.test(x));ci=h.findIndex(x=>/cat/.test(x));pi=h.findIndex(x=>/price|rate|mrp/.test(x));rows=rows.slice(1)}
+  const items=rows.map(r=>({name:r[ni],category:ci>=0?r[ci]||'':'',price:pi>=0?r[pi]||'':''})).filter(i=>i.name);
+  try{const r=await api('menuAdd',{items});toast(r.saved+' menu items saved')}catch(e){fail(e)}}
+
+// ---------- EVENTS ----------
+const act=(p,b,msg)=>api(p,b).then(()=>msg&&toast(msg)).catch(fail);
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;
+  if(a==='pick'){pickId=id;pinBox()}
+  else if(a==='owner'){pickId='manager';ownerBox()}
+  else if(a==='logout'){api('logout').catch(()=>{});token=null;store.set('dawat-tok',null);me=null;render()}
+  else if(a==='cat'){cat=el.dataset.c;wUpdate()}
+  else if(a==='plus'||a==='minus'){const n=el.dataset.n;let i=cart.find(c=>c.name===n&&!c.note)||cart.find(c=>c.name===n);
+    if(a==='plus'){if(i)i.qty++;else cart.push({name:n,qty:1,note:''})}else if(i){i.qty--;if(i.qty<=0)cart.splice(cart.indexOf(i),1)}cartView()}
+  else if(a==='cplus'||a==='cminus'){const i=cart[el.dataset.x];i.qty+=a==='cplus'?1:-1;if(i.qty<=0)cart.splice(el.dataset.x,1);cartView()}
+  else if(a==='send'){el.disabled=true;await sendKot();el.disabled=false}
+  else if(a==='picked')act('status',{id,status:'picked'});
+  else if(a==='ready')act('status',{id,status:'ready'});
+  else if(a==='unready')act('status',{id,status:'new'});
+  else if(a==='kv'){kview=el.dataset.v;kShell()}
+  else if(a==='mv'){mview=el.dataset.v;clearArm=false;mShell()}
+  else if(a==='billed')act('bill',{table:el.dataset.t},'Table '+el.dataset.t+' closed');
+  else if(a==='delstaff')act('staffDel',{id});
+  else if(a==='delitem')act('menuDel',{id});
+  else if(a==='clearmenu'){if(!clearArm){clearArm=true;mUpdate();return}clearArm=false;act('menuClear',{},'Menu cleared')}
+});
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
+  if(f.id==='pinf')signIn('login',{id:pickId,pin:$('#pin').value.trim()});
+  else if(f.id==='ownf')signIn(mpinSet?'login':'setup',{id:'manager',pin:$('#opin').value.trim()});
+  else if(f.id==='mpinF')act('mpin',{pin:$('#mp').value.trim()},'Manager PIN changed').then(()=>f.reset());
+  else if(f.id==='cust'){const n=$('#custn').value.trim();if(n){cart.push({name:n,qty:1,note:''});$('#custn').value='';cartView()}}
+  else if(f.id==='staffF')api('staffAdd',{name:$('#sn').value.trim(),role:$('#sr').value,pin:$('#sp').value.trim()}).then(()=>{f.reset();toast('ID created')}).catch(fail);
+  else if(f.id==='itemF')api('menuAdd',{items:[{name:$('#in').value.trim(),category:$('#ic').value.trim(),price:$('#ip').value}]}).then(()=>f.reset()).catch(fail);
+});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='srch'){q=t.value.trim().toLowerCase();wUpdate()}else if(t.dataset.note!=null){const i=cart[t.dataset.note];if(i)i.note=t.value}});
+document.addEventListener('change',e=>{if(e.target.id==='csv'&&e.target.files[0]){importCSV(e.target.files[0]);e.target.value=''}});
+
+// ---------- DATA (live from Firebase) ----------
+const rdy={staff:0,menu:0,kots:0,set:0};
+function resolveMe(){const was=me&&me.id+me.role;let m=null;
+  if(token==='manager'&&mpinHash)m={id:'manager',name:'Manager',role:'manager'};else{const s=staff.find(s=>s.id===token);if(s)m={id:s.id,name:s.name,role:s.role}}
+  if(!m&&token&&rdy.staff&&rdy.set){token=null;store.set('dawat-tok',null)}
+  me=m;if(was&&(!me||was!==me.id+me.role))render.shell=null}
+function snap(){loaded=!!(rdy.staff&&rdy.set&&rdy.menu&&rdy.kots);resolveMe();render()}
+async function signIn(p,b){try{const r=await api(p,b);token=r.token;store.set('dawat-tok',token);pickId=null;$('#app').innerHTML='';snap()}catch(e){fail(e)}}
+const rows=s=>s.docs.map(d=>({...d.data(),id:d.data().id||d.id}));
+const net=on=>{$('#net').hidden=on};
+let unK=null;
+function subKots(){if(unK)unK();day=bday();unK=FS.collection('kots').where('day','==',day).onSnapshot(s=>{kots=rows(s);rdy.kots=1;net(true);snap()},()=>net(false))}
+const bootMsg=m=>{const b=$('#boot');if(b)b.textContent=m};
+(async()=>{const cfg=window.DAWAT_FIREBASE;
+  if(!window.firebase)return bootMsg('Could not load Firebase. Check the internet connection and reload.');
+  if(!cfg||!cfg.apiKey||/PASTE/.test(cfg.apiKey))return bootMsg('Almost ready: paste your Firebase config into config.js (see README).');
+  try{firebase.initializeApp(cfg);await firebase.auth().signInAnonymously()}catch(e){return bootMsg('Firebase sign-in failed. In Firebase, turn on Authentication > Anonymous. ('+(e.code||e.message)+')')}
+  FS=firebase.firestore();
+  try{await FS.enablePersistence({synchronizeTabs:true})}catch(e){}
+  FS.collection('staff').onSnapshot(s=>{staff=rows(s);rdy.staff=1;snap()},()=>net(false));
+  FS.collection('menu').onSnapshot(s=>{menu=rows(s);rdy.menu=1;snap()},()=>net(false));
+  FS.collection('settings').doc('manager').onSnapshot(s=>{mpinHash=s.exists?s.data().pinHash:null;mpinSet=!!mpinHash;rdy.set=1;snap()},e=>bootMsg('Cannot read the database. Check the Firestore rules in README. ('+(e.code||'')+')'));
+  subKots()})();
+addEventListener('offline',()=>net(false));addEventListener('online',()=>net(true));
+setInterval(()=>{if(FS&&bday()!==day)subKots();update()},30000);
+}
+</script>
+</body>
+</html>
