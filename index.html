@@ -293,7 +293,7 @@ const net=on=>{$('#net').hidden=on};
 let unK=null;
 function subKots(){if(unK)unK();day=bday();unK=FS.collection('kots').where('day','==',day).onSnapshot(s=>{kots=rows(s);rdy.kots=1;net(true);snap()},()=>net(false))}
 const bootMsg=m=>{const b=$('#boot');if(b)b.textContent=m};
-(async()=>{const cfg=window.DAWAT_FIREBASE;
+(async()=>{const cfg=window.DAWAT_FIREBASE||(typeof firebaseConfig!=='undefined'?firebaseConfig:null);
   if(!window.firebase)return bootMsg('Could not load Firebase. Check the internet connection and reload.');
   if(!cfg||!cfg.apiKey||/PASTE/.test(cfg.apiKey))return bootMsg('Almost ready: paste your Firebase config into config.js (see README).');
   try{firebase.initializeApp(cfg);await firebase.auth().signInAnonymously()}catch(e){return bootMsg('Firebase sign-in failed. In Firebase, turn on Authentication > Anonymous. ('+(e.code||e.message)+')')}
